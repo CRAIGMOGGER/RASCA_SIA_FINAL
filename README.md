@@ -1,5 +1,15 @@
 # RASCA REST Movie API
 
+## Table of Contents
+
+- [Project Overview](#project-overview)
+- [Technologies Used](#technologies-used)
+- [Project Features](#project-features)
+- [Project Structure](#project-structure)
+- [API Endpoints](#api-endpoints)
+- [Installation and Setup](#installation-and-setup)
+- [Authentication and Security](#authentication-and-security)
+
 ## Project Overview
 
 The RASCA REST Movie API is a backend application developed for SIA101 that provides a RESTful interface for managing a movie library. It connects to Firebase Cloud Firestore to store and retrieve movies, genres, directors, actors, movie cast relationships, and reviews. The API can be used by a frontend movie library application or tested independently through Postman.
