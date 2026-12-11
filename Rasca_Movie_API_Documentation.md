@@ -16,7 +16,7 @@ Returns the server status. No authentication required.
 {"message":"SIA101 REST API Server is running!","status":"Up Test test test"}
 ```
 
-Collection GET requests are public. All collection writes require authentication. Updates and deletions require ownership except for shared genres. No list filters or pagination are implemented in these controllers.
+Collection GET requests are public. All collection writes require authentication. Updates and deletions require ownership except for shared genres. The movie list supports the query parameters documented below when the updated controller is installed. Other collection list filters and pagination are not documented as supported.
 
 ## Movies
 
@@ -25,6 +25,69 @@ Collection GET requests are public. All collection writes require authentication
 GET `/api/movies`
 
 Returns an array of records.
+
+### List movies using query parameters
+
+GET `/api/movies?releaseYear=2014&receivedOscar=true&limit=5`
+
+No authentication required. Returns 200 with an array of matching movie records.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `releaseYear` | Integer | No | Exact release year; must be at least 1888. |
+| `receivedOscar` | Boolean | No | `true` for Oscar winners or `false` for non-winners. |
+| `limit` | Integer | No | Maximum number of records returned; must be a positive integer. |
+
+Examples:
+
+```http
+GET /api/movies?releaseYear=2014
+GET /api/movies?receivedOscar=true
+GET /api/movies?receivedOscar=false
+GET /api/movies?limit=5
+GET /api/movies?releaseYear=2014&receivedOscar=true
+GET /api/movies?receivedOscar=true&limit=5
+```
+
+Use `?` before the first parameter and `&` between additional parameters. Filters are combined using AND. Without parameters, all movies are returned. No matching records returns an empty array. Invalid supported parameter values return 400. The limit does not guarantee a particular sort order.
+
+In Postman, select GET, open Params, and enter the desired keys and values. The following After response script tests the supported query parameters dynamically:
+
+```javascript
+pm.test("Status code is 200", function () {
+    pm.response.to.have.status(200);
+});
+
+pm.test("Response is a JSON array", function () {
+    pm.response.to.be.json;
+    const records = pm.response.json();
+    pm.expect(records).to.be.an("array");
+
+    const params = pm.request.url.query.all()
+        .filter(param => !param.disabled);
+
+    params.forEach(param => {
+        const value = pm.variables.replaceIn(param.value);
+
+        if (param.key === "limit") {
+            pm.expect(records.length).to.be.at.most(Number(value));
+        } else if (param.key === "releaseYear") {
+            records.forEach(record => {
+                pm.expect(record.releaseYear).to.eql(Number(value));
+            });
+        } else if (param.key === "receivedOscar") {
+            records.forEach(record => {
+                pm.expect(record.receivedOscar).to.eql(value === "true");
+            });
+        } else {
+            throw new Error("Unsupported query parameter: " + param.key);
+        }
+    });
+});
+```
+
+Empty arrays are valid responses; for a demonstration with known matching records, also assert that the array is not empty. These examples require the updated `getAllMovies` controller with both filtering and limit support.
+
 
 ### Get a single movie
 
@@ -765,15 +828,29 @@ Successful response (200):
 }
 ```
 
-Use the returned access token as a Bearer token. Its lifetime is given by `expiresIn` (typically 3600 seconds). Log in again when it expires. In Postman, select an environment and add this post-response script to the login request:
+### Access token time limit
+
+The returned `accessToken` is a Firebase ID token. Its lifetime is given by `expiresIn`, typically **3600 seconds (60 minutes or 1 hour)** from issuance. Firebase controls the expiration; it is not extended by sending API requests.
+
+- A valid token permits authenticated requests, subject to ownership restrictions.
+- An expired, invalid or missing token returns 401 Unauthorized on protected endpoints.
+- Public collection GET requests do not require a token.
+- To obtain a new token in Postman, send `POST /api/auth/login` again. Firebase also provides a refresh token, but this API does not document a dedicated refresh endpoint.
+
+In Postman, select an environment and add this post-response script to the login request:
 
 ```javascript
 if (pm.response.code === 200) {
-    pm.environment.set("accessToken", pm.response.json().accessToken);
+    const data = pm.response.json();
+    pm.environment.set("accessToken", data.accessToken);
+    pm.environment.set("tokenExpiresIn", data.expiresIn);
+    pm.environment.set("tokenExpiresAt", new Date(
+        Date.now() + Number(data.expiresIn) * 1000
+    ).toISOString());
 }
 ```
 
-Set Authorization to Bearer Token and enter `{{accessToken}}` for protected requests.
+Set Authorization to Bearer Token and enter `{{accessToken}}` for protected requests. `tokenExpiresAt` is an estimated expiry time for reference in Postman; Firebase performs the actual expiration check.
 
 ### Current user
 
@@ -802,8 +879,8 @@ The API stores relationship fields but does not establish that referenced docume
 |---|---|
 | 200 | Successful read, update, delete or login |
 | 201 | Created |
-| 400 | Missing fields, unknown fields or invalid request body |
-| 401 | Missing/invalid token or invalid login credentials |
+| 400 | Missing fields, unknown fields, invalid request body or invalid supported query parameter values |
+| 401 | Missing, invalid or expired token, or invalid login credentials |
 | 403 | Ownership restriction or disabled account |
 | 404 | Record not found |
 | 409 | Duplicate record |
@@ -819,4 +896,4 @@ Example duplicate response:
 
 ## Verification note
 
-Based on the routes, controllers and duplicate validation service in `RASCA_REST_API_DUPLICATES_FIXED(1).zip`. Examples are not live-tested. The API source and database were not modified. Documentation layout inspired by [Simple Books API](https://github.com/vdespa/introduction-to-postman-course/blob/main/simple-books-api.md).
+Based on the routes, controllers and duplicate validation service in `RASCA_REST_API_DUPLICATES_FIXED(1).zip`. Movie query parameter documentation reflects the controller changes discussed subsequently (releaseYear, receivedOscar and limit); their installation and live behavior have not been independently verified. Examples are not live-tested. The API source and database were not modified. Documentation layout inspired by [Simple Books API](https://github.com/vdespa/introduction-to-postman-course/blob/main/simple-books-api.md).
